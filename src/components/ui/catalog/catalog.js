@@ -16,6 +16,19 @@ let currentPage = 1;
 let hasMorePages = true;
 let isLoadingMore = false;
 
+// CAMBIO (paginación del modal = resultados filtrados): el modal debe
+// navegar sobre TODOS los ejemplares que pasan los filtros activos, no
+// solo sobre las páginas ya cargadas ("Cargar más"). La lista completa
+// se arma al abrir una ficha (y solo si faltan páginas), y se guarda
+// aquí hasta que cambien los filtros.
+//  - catalogVersion: sube con cada renderCatalog(); sirve para descartar
+//    una carga en curso si los filtros cambiaron mientras tanto.
+//  - MAX_PAGINAS_NAVEGACION: tope de seguridad contra bucles infinitos.
+let listaFiltradaCompleta = null;
+let catalogVersion = 0;
+let abriendoModal = false;
+const MAX_PAGINAS_NAVEGACION = 50;
+
 let containerElement = null;
 let gridElement = null;
 
@@ -40,6 +53,13 @@ export async function renderCatalog(containerId, filters = {}) {
     // Toda llamada a renderCatalog() desde afuera (carga inicial o un
     // cambio de filtros) es un catálogo nuevo: se reinicia la
     // paginación desde cero, no se acumula sobre la búsqueda anterior.
+    // CAMBIO: cualquier cambio de filtros invalida la lista del modal y
+    // cierra la ficha si estaba abierta (modal.js escucha este evento),
+    // para no seguir navegando sobre resultados que ya no se ven.
+    catalogVersion += 1;
+    listaFiltradaCompleta = null;
+    document.dispatchEvent(new CustomEvent('catalog:filters-changed'));
+
     containerElement = container;
     currentFilters = filters;
     currentPage = 1;
@@ -144,20 +164,86 @@ function appendCards(ejemplares, startIndex) {
     });
 }
 
+/**
+ * Devuelve la lista COMPLETA de ejemplares que pasan los filtros activos.
+ * - Si ya no quedan páginas por cargar, es catalogData tal cual.
+ * - Si faltan páginas, pide las restantes (mismo getEjemplares y mismos
+ *   filtros que "Cargar más") y guarda el resultado en caché.
+ * Devuelve null si los filtros cambiaron mientras cargaba (no abrir nada).
+ * Si la red falla, cae a lo ya cargado para que la ficha abra igual.
+ */
+async function obtenerListaFiltradaCompleta() {
+    if (!hasMorePages) return catalogData;
+    if (listaFiltradaCompleta) return listaFiltradaCompleta;
+
+    const version = catalogVersion;
+    let lista = catalogData.slice();
+    let pagina = currentPage;
+    let hayMas = true;
+    let intentos = 0;
+
+    startProgress();
+    try {
+        while (hayMas && intentos < MAX_PAGINAS_NAVEGACION) {
+            intentos += 1;
+            pagina += 1;
+            const lote = await getEjemplares({
+                ...currentFilters,
+                page: pagina,
+                limit: PAGE_SIZE
+            }) || [];
+
+            if (version !== catalogVersion) return null;
+
+            lista = lista.concat(lote);
+            hayMas = lote.length === PAGE_SIZE;
+        }
+
+        listaFiltradaCompleta = lista;
+        return lista;
+    } catch (error) {
+        console.error('Error al cargar la lista completa para el modal:', error);
+        return version === catalogVersion ? catalogData : null;
+    } finally {
+        finishProgress();
+    }
+}
+
+/**
+ * Abre la ficha con la lista filtrada completa. El índice se calcula
+ * por id sobre esa lista (el data-index de la tarjeta solo vale para
+ * catalogData). El flag evita abrir dos veces con clics repetidos
+ * mientras se cargan las páginas restantes.
+ */
+async function abrirModalConListaFiltrada(ejemplar, indexEnCatalogData) {
+    if (abriendoModal) return;
+    abriendoModal = true;
+
+    try {
+        const lista = await obtenerListaFiltradaCompleta();
+        if (!lista) return;
+
+        const idx = lista.findIndex(e => String(e.id) === String(ejemplar.id));
+        if (idx >= 0) {
+            openModal(ejemplar, lista, idx);
+        } else {
+            openModal(ejemplar, catalogData, indexEnCatalogData);
+        }
+    } finally {
+        abriendoModal = false;
+    }
+}
+
 function handleGridClick(event) {
     const card = event.target.closest('.card');
     if (!card) return;
 
     const index = parseInt(card.dataset.index, 10);
     if (!isNaN(index) && catalogData[index]) {
-        // NOTA: el modal navega "siguiente/anterior" sobre catalogData,
-        // que solo tiene lo ya cargado. Si el criador tiene, por ejemplo,
-        // 20 ejemplares visibles y el visitante todavía no le da
-        // "Cargar más", el modal solo podrá recorrer los primeros 8 --
-        // no salta a páginas que el navegador nunca pidió. En cuanto se
-        // hace clic en "Cargar más" una vez, esos ejemplares ya quedan
-        // disponibles para navegar dentro del modal también.
-        openModal(catalogData[index], catalogData, index);
+        // CAMBIO: antes se pasaba catalogData (solo lo cargado hasta
+        // ahora). Ahora el modal recibe todos los resultados filtrados,
+        // así "Ejemplar X de Y" y las flechas respetan el filtro activo.
+        abrirModalConListaFiltrada(catalogData[index], index);
     }
 }
 
@@ -197,7 +283,7 @@ export async function abrirEjemplarDesdeQuery() {
 
     const indexEnCatalogo = catalogData.findIndex(e => String(e.id) === idParam);
     if (indexEnCatalogo >= 0) {
-        openModal(catalogData[indexEnCatalogo], catalogData, indexEnCatalogo);
+        abrirModalConListaFiltrada(catalogData[indexEnCatalogo], indexEnCatalogo);
         return;
     }
 

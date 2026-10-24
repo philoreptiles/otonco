@@ -14,6 +14,7 @@ let currentList = [];
 let currentIndex = 0;
 let keyListenerBound = false;
 let resizeListenerBound = false;
+let filtersListenerBound = false;
 
 // Piso de tamaño para la genética -- por debajo de esto ya no se
 // reduce más aunque el texto siga sin caber en 2 renglones (se deja
@@ -155,6 +156,21 @@ export function initModalEvents() {
         });
         resizeListenerBound = true;
     }
+
+    // CAMBIO (filtros con la modal abierta): si el catálogo avisa que los
+    // filtros cambiaron, la modal se cierra para no navegar sobre una
+    // lista desactualizada. Requiere que filters.js/catalog.js haga
+    // document.dispatchEvent(new CustomEvent('catalog:filters-changed')).
+    if (!filtersListenerBound) {
+        document.addEventListener('catalog:filters-changed', () => {
+            if (modalElement.classList.contains('is-open')) closeModal();
+        });
+        filtersListenerBound = true;
+    }
+
+    // CAMBIO: el lightbox de zoom táctil se prepara una sola vez junto
+    // con el resto de eventos de la modal.
+    initLightbox();
 }
 
 /**
@@ -163,6 +179,13 @@ export function initModalEvents() {
 function handleKeyPress(e) {
     const modalElement = document.getElementById('modal-overlay');
     if (!modalElement || !modalElement.classList.contains('is-open')) return;
+
+    // CAMBIO: con el lightbox abierto, Esc solo cierra el lightbox (no la
+    // ficha completa) y las flechas no cambian de ejemplar por detrás.
+    if (isLightboxOpen()) {
+        if (e.key === 'Escape') closeLightbox();
+        return;
+    }
 
     if (e.key === 'Escape') {
         closeModal();
@@ -204,20 +227,45 @@ export async function openModal(ejemplar, todosLosEjemplares = [], indexActual =
     await cargarTodosLosNavegables();
 
     const estatusEjemplar = (ejemplar.estatus || '').toLowerCase().trim();
+    const listaCatalogo = Array.isArray(todosLosEjemplares) ? todosLosEjemplares : [];
+    const idxEnCatalogo = listaCatalogo.findIndex(e => String(e.id) === String(ejemplar.id));
 
-    if ((estatusEjemplar === 'disponible' || estatusEjemplar === 'apartado') && allNavigableEjemplares.length > 0) {
-        currentList = allNavigableEjemplares;
-        const idxEnTodos = currentList.findIndex(e => String(e.id) === String(ejemplar.id));
-        currentIndex = idxEnTodos >= 0 ? idxEnTodos : 0;
+    // CAMBIO (paginación respeta los filtros): antes, para Disponible y
+    // Apartado se IGNORABA la lista que manda catalog.js y se navegaba
+    // sobre allNavigableEjemplares (todo el inventario sin filtrar). Por
+    // eso salía "Ejemplar 1 de 25" con 4 resultados filtrados. Y por eso
+    // fallaba solo en algunos filtros: Holdback/Vendido no están en esa
+    // lista completa, así que con ellos (p. ej. Holdback + Hembra) sí se
+    // usaba la lista filtrada. Ahora la prioridad es:
+    //  1) la lista que pasa el catálogo (lo visible tras filtrar), si
+    //     contiene al ejemplar abierto -> "Ejemplar X de Y" con Y filtrado;
+    //  2) si no se pasó lista (apertura sin catálogo, p. ej. destacados),
+    //     la lista completa de navegables, como antes;
+    //  3) si nada aplica, el ejemplar solo.
+    // El índice se busca por id, no se confía en indexActual.
+    if (idxEnCatalogo >= 0) {
+        currentList = listaCatalogo;
+        currentIndex = idxEnCatalogo;
+    } else if ((estatusEjemplar === 'disponible' || estatusEjemplar === 'apartado') && allNavigableEjemplares.length > 0) {
+        const idxEnTodos = allNavigableEjemplares.findIndex(e => String(e.id) === String(ejemplar.id));
+        if (idxEnTodos >= 0) {
+            currentList = allNavigableEjemplares;
+            currentIndex = idxEnTodos;
+        } else {
+            currentList = [ejemplar];
+            currentIndex = 0;
+        }
     } else {
-        currentList = todosLosEjemplares.length > 0 ? todosLosEjemplares : [ejemplar];
-        currentIndex = indexActual >= 0 ? indexActual : 0;
+        currentList = [ejemplar];
+        currentIndex = 0;
     }
+
+    if (!currentList[currentIndex]) return; // lista vacía: nada que mostrar
 
     renderModalContent(currentList[currentIndex]);
 
     modalElement.classList.add('is-open');
-    document.body.style.overflow = 'hidden';
+    bloquearScrollPagina(true);
 }
 
 /**
@@ -227,8 +275,23 @@ export function closeModal() {
     const modalElement = document.getElementById('modal-overlay');
     if (!modalElement) return;
 
+    closeLightbox();
     modalElement.classList.remove('is-open');
-    document.body.style.overflow = '';
+    bloquearScrollPagina(false);
+}
+
+/**
+ * CAMBIO (doble barra de scroll): antes solo se ponía overflow: hidden en
+ * <body>. Si el sitio define el scroll en <html> (overflow-y: scroll,
+ * scrollbar-gutter...), la barra de la página seguía visible junto a la
+ * de la ficha. Ahora se bloquea en <html> Y en <body> (clase modal-open,
+ * ver modal.css) para que el único scroll sea el de la modal; al cerrar
+ * se restablece todo.
+ */
+function bloquearScrollPagina(bloquear) {
+    document.documentElement.classList.toggle('modal-open', bloquear);
+    document.body.classList.toggle('modal-open', bloquear);
+    document.body.style.overflow = bloquear ? 'hidden' : '';
 }
 
 /**
@@ -581,39 +644,350 @@ function mostrarFeedbackBoton(boton, texto) {
 }
 
 /**
- * Lupa interactiva que sigue la posición del cursor
+ * Zoom de la imagen principal.
+ *
+ * CAMBIO (zoom):
+ *  - Táctil (móvil/tablet): un toque abre el LIGHTBOX a pantalla completa
+ *    (pellizco, paneo, doble toque, deslizar para cerrar). Antes solo
+ *    escalaba 1.8x al centro y no se podía explorar la imagen.
+ *  - Mouse (escritorio): ahora es un TOGGLE. Click = ampliar, click de
+ *    nuevo = volver al tamaño original. Mientras está ampliada, la lupa
+ *    sigue al cursor; al salir del recuadro se restablece.
  */
+function esInteraccionTactil(e) {
+    if (e && e.pointerType) return e.pointerType !== 'mouse';
+    return window.matchMedia('(hover: none)').matches;
+}
+
 function setupInteractiveZoom(wrapper, img) {
     if (!wrapper || !img) return;
 
-    const isTouchDevice = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    let ampliada = false;
 
-    if (isTouchDevice) {
-        wrapper.onclick = () => {
-            wrapper.classList.toggle('is-zoomed');
-            if (wrapper.classList.contains('is-zoomed')) {
-                img.style.transform = 'scale(1.8)';
-                img.style.transformOrigin = 'center center';
-            } else {
-                img.style.transform = 'scale(1)';
-            }
-        };
-        return;
-    }
-
-    wrapper.onmousemove = (e) => {
+    const moverOrigen = (e) => {
         const rect = wrapper.getBoundingClientRect();
         const x = ((e.clientX - rect.left) / rect.width) * 100;
         const y = ((e.clientY - rect.top) / rect.height) * 100;
-
         img.style.transformOrigin = `${x}% ${y}%`;
-        img.style.transform = 'scale(2)';
     };
 
-    wrapper.onmouseleave = () => {
+    const restablecer = () => {
+        ampliada = false;
+        wrapper.classList.remove('is-zoomed');
         img.style.transform = 'scale(1)';
         setTimeout(() => {
-            img.style.transformOrigin = 'center center';
+            if (!ampliada) img.style.transformOrigin = 'center center';
         }, 200);
     };
+
+    wrapper.onclick = (e) => {
+        if (esInteraccionTactil(e)) {
+            openLightbox(img.currentSrc || img.src, img.alt);
+            return;
+        }
+
+        if (ampliada) {
+            restablecer();
+        } else {
+            ampliada = true;
+            wrapper.classList.add('is-zoomed');
+            moverOrigen(e);
+            img.style.transform = 'scale(2)';
+        }
+    };
+
+    // Solo mouse: los toques también disparan pointermove y no deben mover la lupa.
+    wrapper.onpointermove = (e) => {
+        if (e.pointerType !== 'mouse' || !ampliada) return;
+        moverOrigen(e);
+    };
+
+    wrapper.onpointerleave = (e) => {
+        if (e.pointerType !== 'mouse' || !ampliada) return;
+        restablecer();
+    };
+}
+
+/* ============================================================
+   LIGHTBOX TÁCTIL (zoom a pantalla completa, sin librerías)
+   - Pellizco para ampliar (el punto entre los dedos queda fijo).
+   - Paneo con un dedo cuando la imagen está ampliada.
+   - Doble toque: amplía en ese punto / vuelve al tamaño original.
+   - Deslizar hacia abajo (o arriba) con la imagen sin ampliar: cierra.
+   El marcado vive en index.html (#modal-lightbox); si faltara, se crea
+   aquí con el mismo contenido para que nunca falle.
+   ============================================================ */
+const LIGHTBOX_MAX_SCALE = 5;
+const LIGHTBOX_DOUBLE_TAP_SCALE = 2.5;
+const LIGHTBOX_DOUBLE_TAP_MS = 300;
+const LIGHTBOX_TAP_SLOP_PX = 10;
+const LIGHTBOX_CLOSE_DRAG_PX = 110;
+
+const LIGHTBOX_MARKUP = `
+    <button type="button" class="lightbox-close" id="lightbox-close-btn" aria-label="Cerrar imagen">&times;</button>
+    <div class="lightbox-stage" id="lightbox-stage">
+        <img id="lightbox-img" class="lightbox-img" alt="" draggable="false" />
+    </div>
+    <p class="lightbox-hint">Pellizca para ampliar · Doble toque · Desliza para cerrar</p>
+`;
+
+const lb = {
+    el: null,
+    stage: null,
+    img: null,
+    scale: 1,
+    tx: 0,
+    ty: 0,
+    pointers: new Map(),
+    pinch: null,
+    pan: null,
+    lastTap: { time: 0, x: 0, y: 0 },
+    dragClosing: false,
+    hintTimer: null
+};
+
+function limitar(valor, min, max) {
+    return Math.min(max, Math.max(min, valor));
+}
+
+function isLightboxOpen() {
+    return !!lb.el && lb.el.classList.contains('is-open');
+}
+
+function initLightbox() {
+    if (lb.el) return;
+
+    let el = document.getElementById('modal-lightbox');
+    if (!el) {
+        el = document.createElement('div');
+        el.id = 'modal-lightbox';
+        el.className = 'modal-lightbox';
+        el.setAttribute('role', 'dialog');
+        el.setAttribute('aria-modal', 'true');
+        el.setAttribute('aria-hidden', 'true');
+        el.innerHTML = LIGHTBOX_MARKUP;
+        document.body.appendChild(el);
+    }
+
+    lb.el = el;
+    lb.stage = el.querySelector('#lightbox-stage');
+    lb.img = el.querySelector('#lightbox-img');
+
+    const closeBtn = el.querySelector('#lightbox-close-btn');
+    if (closeBtn) closeBtn.addEventListener('click', closeLightbox);
+
+    lb.stage.addEventListener('pointerdown', onLightboxDown);
+    lb.stage.addEventListener('pointermove', onLightboxMove);
+    lb.stage.addEventListener('pointerup', onLightboxUp);
+    lb.stage.addEventListener('pointercancel', onLightboxUp);
+
+    // Al rotar el celular cambia el área visible: se reacomoda el paneo.
+    window.addEventListener('resize', () => {
+        if (!isLightboxOpen()) return;
+        clampLightboxPan();
+        applyLightboxTransform(false);
+    });
+}
+
+function lightboxStageMetrics() {
+    const r = lb.stage.getBoundingClientRect();
+    return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, w: r.width, h: r.height };
+}
+
+function applyLightboxTransform(animate) {
+    lb.img.style.transition = animate ? 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1)' : 'none';
+    lb.img.style.transform = `translate3d(${lb.tx}px, ${lb.ty}px, 0) scale(${lb.scale})`;
+}
+
+// Evita que la imagen ampliada se salga de la pantalla (deja ver siempre sus bordes).
+function clampLightboxPan() {
+    const m = lightboxStageMetrics();
+    const nw = lb.img.naturalWidth || m.w;
+    const nh = lb.img.naturalHeight || m.h;
+    const fit = Math.min(m.w / nw, m.h / nh);
+    const maxX = Math.max(0, (nw * fit * lb.scale - m.w) / 2);
+    const maxY = Math.max(0, (nh * fit * lb.scale - m.h) / 2);
+    lb.tx = limitar(lb.tx, -maxX, maxX);
+    lb.ty = limitar(lb.ty, -maxY, maxY);
+}
+
+function resetLightboxView(animate) {
+    lb.scale = 1;
+    lb.tx = 0;
+    lb.ty = 0;
+    lb.el.style.backgroundColor = '';
+    applyLightboxTransform(animate);
+}
+
+// Amplía manteniendo fijo el punto (x, y) de la pantalla bajo el dedo.
+function zoomLightboxAt(x, y, nuevaEscala) {
+    const m = lightboxStageMetrics();
+    const px = ((x - m.cx) - lb.tx) / lb.scale;
+    const py = ((y - m.cy) - lb.ty) / lb.scale;
+    lb.scale = nuevaEscala;
+    lb.tx = (x - m.cx) - px * nuevaEscala;
+    lb.ty = (y - m.cy) - py * nuevaEscala;
+    clampLightboxPan();
+    applyLightboxTransform(true);
+}
+
+function handleLightboxTap(x, y) {
+    const ahora = Date.now();
+    const previo = lb.lastTap;
+
+    if (ahora - previo.time < LIGHTBOX_DOUBLE_TAP_MS && Math.hypot(x - previo.x, y - previo.y) < 30) {
+        lb.lastTap = { time: 0, x: 0, y: 0 };
+        if (lb.scale > 1.05) {
+            resetLightboxView(true);
+        } else {
+            zoomLightboxAt(x, y, LIGHTBOX_DOUBLE_TAP_SCALE);
+        }
+    } else {
+        lb.lastTap = { time: ahora, x, y };
+    }
+}
+
+function onLightboxDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+
+    lb.stage.setPointerCapture(e.pointerId);
+    lb.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    if (lb.pointers.size === 2) {
+        const [a, b] = [...lb.pointers.values()];
+        const m = lightboxStageMetrics();
+        lb.pinch = {
+            dist: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+            scale: lb.scale,
+            tx: lb.tx,
+            ty: lb.ty,
+            mx: (a.x + b.x) / 2 - m.cx,
+            my: (a.y + b.y) / 2 - m.cy
+        };
+        lb.pan = null;
+        lb.dragClosing = false;
+    } else if (lb.pointers.size === 1) {
+        lb.pan = { x: e.clientX, y: e.clientY, tx: lb.tx, ty: lb.ty, moved: false, time: Date.now() };
+    }
+}
+
+function onLightboxMove(e) {
+    if (!lb.pointers.has(e.pointerId)) return;
+    lb.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+    // Pellizco: escala según la distancia entre dedos y sigue su punto medio.
+    if (lb.pinch && lb.pointers.size >= 2) {
+        const [a, b] = [...lb.pointers.values()];
+        const m = lightboxStageMetrics();
+        const dist = Math.hypot(a.x - b.x, a.y - b.y);
+        const nueva = limitar(lb.pinch.scale * (dist / lb.pinch.dist), 1, LIGHTBOX_MAX_SCALE);
+        const px = (lb.pinch.mx - lb.pinch.tx) / lb.pinch.scale;
+        const py = (lb.pinch.my - lb.pinch.ty) / lb.pinch.scale;
+        const mx = (a.x + b.x) / 2 - m.cx;
+        const my = (a.y + b.y) / 2 - m.cy;
+
+        lb.scale = nueva;
+        lb.tx = mx - px * nueva;
+        lb.ty = my - py * nueva;
+        clampLightboxPan();
+        applyLightboxTransform(false);
+        return;
+    }
+
+    if (!lb.pan) return;
+
+    const dx = e.clientX - lb.pan.x;
+    const dy = e.clientY - lb.pan.y;
+
+    if (!lb.pan.moved && Math.hypot(dx, dy) > LIGHTBOX_TAP_SLOP_PX) lb.pan.moved = true;
+    if (!lb.pan.moved) return;
+
+    if (lb.scale > 1.01) {
+        // Ampliada: paneo libre con un dedo.
+        lb.tx = lb.pan.tx + dx;
+        lb.ty = lb.pan.ty + dy;
+        clampLightboxPan();
+        applyLightboxTransform(false);
+    } else if (lb.dragClosing || Math.abs(dy) > Math.abs(dx)) {
+        // Sin ampliar: arrastre vertical = gesto para cerrar (el fondo se aclara).
+        lb.dragClosing = true;
+        lb.tx = 0;
+        lb.ty = dy;
+        const alfa = 0.96 * (1 - Math.min(Math.abs(dy) / (window.innerHeight * 0.7), 0.8));
+        lb.el.style.backgroundColor = `rgba(0, 0, 0, ${alfa})`;
+        applyLightboxTransform(false);
+    }
+}
+
+function onLightboxUp(e) {
+    if (!lb.pointers.has(e.pointerId)) return;
+    lb.pointers.delete(e.pointerId);
+
+    if (lb.pinch && lb.pointers.size < 2) {
+        lb.pinch = null;
+        if (lb.scale < 1.05) resetLightboxView(true);
+        // Si queda un dedo apoyado, sigue haciendo paneo desde donde está.
+        const restante = [...lb.pointers.values()][0];
+        lb.pan = restante
+            ? { x: restante.x, y: restante.y, tx: lb.tx, ty: lb.ty, moved: true, time: 0 }
+            : null;
+        return;
+    }
+
+    if (lb.pointers.size > 0 || !lb.pan) return;
+
+    const pan = lb.pan;
+    lb.pan = null;
+
+    if (lb.dragClosing) {
+        lb.dragClosing = false;
+        if (Math.abs(lb.ty) > LIGHTBOX_CLOSE_DRAG_PX && e.type !== 'pointercancel') {
+            closeLightbox();
+        } else {
+            resetLightboxView(true);
+        }
+        return;
+    }
+
+    if (e.type === 'pointercancel') return;
+
+    if (!pan.moved && Date.now() - pan.time < 350) {
+        handleLightboxTap(e.clientX, e.clientY);
+    }
+}
+
+function openLightbox(src, alt) {
+    initLightbox();
+    if (!src) return;
+
+    lb.pointers.clear();
+    lb.pinch = null;
+    lb.pan = null;
+    lb.dragClosing = false;
+    lb.lastTap = { time: 0, x: 0, y: 0 };
+
+    lb.img.src = src;
+    lb.img.alt = alt || '';
+    resetLightboxView(false);
+
+    lb.el.classList.add('is-open', 'show-hint');
+    lb.el.setAttribute('aria-hidden', 'false');
+
+    clearTimeout(lb.hintTimer);
+    lb.hintTimer = setTimeout(() => lb.el.classList.remove('show-hint'), 2800);
+
+    const closeBtn = lb.el.querySelector('#lightbox-close-btn');
+    if (closeBtn) closeBtn.focus({ preventScroll: true });
+}
+
+export function closeLightbox() {
+    if (!lb.el || !lb.el.classList.contains('is-open')) return;
+
+    lb.el.classList.remove('is-open', 'show-hint');
+    lb.el.setAttribute('aria-hidden', 'true');
+    lb.pointers.clear();
+    lb.pinch = null;
+    lb.pan = null;
+    lb.dragClosing = false;
+    clearTimeout(lb.hintTimer);
 }

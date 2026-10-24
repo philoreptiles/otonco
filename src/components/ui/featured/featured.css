@@ -4,27 +4,15 @@
    degradado oscuro encima para garantizar legibilidad. El contenido
    (especie, genética, precio, CTA) vive en la parte inferior.
    ============================================================ */
-
 .featured-section {
-    padding: 1rem;
+    width: 100%;
     max-width: 1200px;
     margin: 0 auto;
+    padding-block: 1rem;
+    padding-inline: 0;
     box-sizing: border-box;
 }
 
-/* ---------- Tarjeta principal ----------
-   CAMBIO (hero más compacto): se reemplaza el min-height fijo por un
-   aspect-ratio para que la altura sea predecible y escale con el ancho.
-   Todo el contenido del hero es position:absolute (slides), así que el
-   aspect-ratio es lo único que le da altura.
-   - Móvil: 1 / 1. Se evaluó 4 / 5, pero en un teléfono de 360px el hero
-     mide ~296px de ancho y 4/5 daría ~370px (más alto que los 360px
-     anteriores; en pantallas de 412px llegaría a ~435px). 1/1 sí lo
-     acorta (~296px) y deja espacio para el texto. Si prefieres 4/5,
-     solo cambia este valor.
-   - min-height 280px: piso de seguridad para teléfonos muy angostos
-     (el texto no se encima) y respaldo en navegadores sin aspect-ratio.
-   - Desktop: ver el @media del final (21 / 9 con tope de altura). */
 .featured-hero {
     position: relative;
     width: 100%;
@@ -53,11 +41,6 @@
     display: block;
     z-index: -2;
     transition: transform 0.6s ease;
-    /* Zoom lento y continuo -- casi imperceptible cuadro a cuadro,
-       pero le da vida a una foto estática que si no se queda
-       completamente quieta. Se pausa en hover (ver regla de abajo)
-       para dejarle el paso al scale(1.05) más rápido que ya existía,
-       y retoma justo donde iba al quitar el mouse. */
     animation: kenBurnsZoom 14s ease-in-out infinite;
 }
 
@@ -92,18 +75,7 @@
     pointer-events: none;
 }
 
-/* ---------- Slides del carrusel ----------
-   CAMBIO (carrusel de 3 destacados): cada .featured-slide ocupa TODO
-   el espacio de .featured-hero (mismo min-height ya definido arriba),
-   apiladas una encima de otra. Solo la que tiene .featured-slide--active
-   es visible -- featured.js le agrega/quita esa clase cada 3s. opacity
-   en vez de display:none para poder animar el cruce con transition en
-   vez de un corte seco, y pointer-events: none en las inactivas para
-   que no se puedan clickear ni tabular por accidente mientras están
-   ocultas. isolation: isolate repite el mismo truco que ya usa
-   .featured-hero para que los z-index negativos de .featured-hero-bg/
-   overlay de CADA slide se contengan dentro de su propia slide, sin
-   pelearse entre sí en la pila global. */
+/* ---------- Slides del carrusel ----------*/
 .featured-slide {
     position: absolute;
     inset: 0;
@@ -120,20 +92,7 @@
     pointer-events: auto;
 }
 
-/* Los dots de navegación ahora viven dentro de .featured-hero-actions,
-   junto al botón de WhatsApp (ver más abajo) -- ya no están
-   posicionados en la esquina superior. */
-
-
-/* ---------- Badges superiores ----------
-   CAMBIO (solapamiento en pantallas angostas): antes cada etiqueta
-   tenía position:absolute en su propia esquina (top/left y top/right),
-   así que en móviles de ~360px, donde las dos juntas miden más que el
-   ancho de la tarjeta, se pisaban. Ahora ambas son hijas de una barra
-   flex con wrap: en pantallas anchas quedan en una sola fila (una a
-   cada extremo, igual que antes) y en las angostas la de estatus baja
-   a una segunda fila alineada a la izquierda. Nunca se encimarán,
-   sin importar el ancho ni el tamaño de fuente del sistema. */
+/* ---------- Badges superiores ----------*/
 .featured-hero-top {
     position: absolute;
     top: 0.75rem;
@@ -191,9 +150,7 @@
 .status-vendido    { background-color: var(--status-vendido, #D32F2F); }
 .status-holdback   { background-color: var(--moonstone-color); }
 
-/* ---------- Contenido inferior ----------
-   CAMBIO: padding 1.5 -> 1.25rem y gap .2 -> .1rem; textos y márgenes
-   más compactos para que la imagen siga siendo la protagonista. */
+/* ---------- Contenido inferior ----------*/
 .featured-hero-content {
     position: absolute;
     bottom: 0;
@@ -206,7 +163,6 @@
     gap: 0.1rem;
 }
 
-/* .9 -> .85rem en móvil (vuelve a .9rem en desktop) */
 .featured-hero-species {
     display: block;
     font-family: var(--font-primary);
@@ -216,7 +172,6 @@
     color: #ffffff;
 }
 
-/* 1.75 -> 1.4rem; margen inferior .3 -> .2rem */
 .featured-hero-genetics {
     font-size: 1.4rem;
     font-weight: 800;
@@ -226,7 +181,6 @@
     text-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
 
-/* .9 -> .85rem en móvil; margen inferior .9 -> .6rem */
 .featured-hero-details {
     font-size: 0.85rem;
     opacity: 0.82;
@@ -234,8 +188,7 @@
     color: #ffffff;
 }
 
-/* ---------- Fila inferior: precio + acciones (botón + dots) ----------
-   CAMBIO: gap 1rem -> .5rem (filas) / .75rem (columnas) */
+/* ---------- Fila inferior: precio + acciones (botón + dots) ----------*/
 .featured-hero-footer {
     display: flex;
     align-items: center;
@@ -253,11 +206,6 @@
     line-height: 1;
 }
 
-/* CAMBIO: agrupa el botón de WhatsApp y los dots del carrusel para
-   que se muevan y envuelvan (flex-wrap) juntos como una sola unidad
-   frente al precio, en vez de que cada uno decida su lugar por su
-   cuenta. flex-shrink: 0 evita que el precio (que puede variar mucho
-   en longitud) los empuje y los comprima. (gap .6 -> .5rem) */
 .featured-hero-actions {
     display: flex;
     align-items: center;
@@ -293,14 +241,6 @@
     height: 14px;
 }
 
-/* CAMBIO (dots junto al botón, ya no arriba): fila horizontal
-   compacta, sin position: absolute -- ahora es un simple hijo flex
-   más de .featured-hero-actions. Se repite (idéntica) dentro del
-   footer de CADA slide -- solo se ve la copia de la slide activa,
-   las otras dos heredan opacity: 0/pointer-events: none de su
-   .featured-slide padre (ver featured.css arriba), así que nunca hay
-   dots duplicados clickeables encimados. featured.js sincroniza el
-   estado --active de las 3 copias de cada índice a la vez. */
 .featured-hero-dots {
     display: flex;
     align-items: center;
@@ -327,16 +267,11 @@
     transform: scale(1.3);
 }
 
-/* ---------- Desktop ----------
-   CAMBIO: min-height 420px -> aspect-ratio 21 / 9 con max-height 400px.
-   Sin el tope, un 21/9 en pantallas anchas (~1150px de hero) daría
-   ~490px, más alto que antes; con el tope la altura nunca pasa de
-   400px (antes 420px) y en tabletas/laptops pequeñas queda más baja
-   (~310px a 720px de ancho). La imagen sigue a sangre completa con
-   object-fit: cover, así que solo cambia cuánto se recorta arriba/abajo. */
+/* ---------- Desktop ----------*/
 @media (min-width: 768px) {
+    
     .featured-section {
-        padding: 1.5rem;
+        padding-block: 1.5rem;
     }
 
     .featured-hero {

@@ -1,29 +1,32 @@
 /* ============================================================
    METODOLOGÍA MOBILE-FIRST
-   Base = móvil (< 768px): modal a pantalla completa, imagen y
-   ficha apiladas en 1 columna, "Otros ejemplares" en carrusel
-   horizontal. Un solo @media (min-width: 768px) amplía a modal
-   flotante de 2 columnas y agrega los :hover. No existen
-   @media (max-width: ...) en este archivo.
+   CAMBIO: la ficha ahora es SIEMPRE pantalla completa (móvil, tablet y
+   escritorio): sin márgenes, bordes ni esquinas redondeadas. Base =
+   móvil: imagen y ficha apiladas en 1 columna con scroll interno, y
+   "Otros ejemplares" en carrusel horizontal. @media (min-width: 768px)
+   pasa a 2 columnas (imagen fija a la izquierda a todo el alto) y agrega
+   los :hover; @media (min-width: 1024px) solo amplía espacios.
+   Se usa dvh (con vh de respaldo) para que la barra del navegador móvil
+   no tape la parte baja. El bloqueo de scroll del body lo hace
+   modal.js (overflow: hidden al abrir).
    ============================================================ */
 
-/* Container y Overlay Principal */
+/* Overlay: ahora solo es el "telón" fullscreen (fondo sólido; el blur ya
+   no hace falta porque la ficha cubre toda la pantalla). */
 .modal-overlay {
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 100vw;
+    inset: 0;
+    width: 100%;
     height: 100vh;
-    background-color: rgba(15, 17, 17, 0.85);
-    backdrop-filter: blur(6px);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    height: 100dvh;
+    margin: 0;
+    padding: 0;
+    background-color: #0f1111;
+    display: block;
     opacity: 0;
     visibility: hidden;
     transition: opacity 0.3s cubic-bezier(0.16, 1, 0.3, 1), visibility 0.3s cubic-bezier(0.16, 1, 0.3, 1);
     z-index: 10000;
-    padding: 0.4rem;
     box-sizing: border-box;
 }
 
@@ -32,10 +35,13 @@
     visibility: visible;
 }
 
-/* Botón de Cerrar (X) */
+/* Botón de Cerrar (X)
+   CAMBIO: vive fuera del área con scroll (.modal-body), anclado a la
+   esquina superior derecha del contenedor fullscreen, así que siempre
+   queda visible y clickeable aunque la ficha esté desplazada. */
 .modal-close {
-    position: fixed;
-    top: 10px;
+    position: absolute;
+    top: calc(10px + env(safe-area-inset-top, 0px));
     right: 10px;
     background-color: rgba(40, 43, 43, 0.95); /* Jet */
     border: 1px solid rgba(255, 255, 255, 0.2);
@@ -54,26 +60,50 @@
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6);
 }
 
-/* Contenedor de la Ficha */
+/* Contenedor de la Ficha — pantalla completa.
+   CAMBIO: sin max-width, radio, sombra ni padding; ya no usa transform
+   en reposo (un transform atraparía a los hijos "fixed"). */
 .modal-container {
-    position: relative;
-    background-color: var(--card-bg, #282B2B);
+    position: fixed;
+    inset: 0;
     width: 100%;
+    height: 100vh;
+    height: 100dvh;
     max-width: 100%;
-    max-height: 94vh;
-    overflow-y: auto;
-    border-radius: 10px;
-    padding: 0.75rem;
-    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    max-height: 100%;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: hidden;
+    background-color: #101010;
     color: var(--text-light, #ffffff);
     box-sizing: border-box;
-    transform: scale(0.94) translateY(12px);
+    transform: translateY(12px);
     transition: transform 0.3s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .modal-overlay.is-open .modal-container {
-    transform: scale(1) translateY(0);
+    transform: none;
+}
+
+/* Área con scroll interno de la ficha (el scroll vive aquí, no en el body) */
+.modal-body {
+    --modal-pad-top: 12px;
+    --modal-pad-bottom: 16px;
+    --modal-pad-x: 12px;
+    width: 100%;
+    height: 100%;
+    overflow-y: auto;
+    overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;
+    padding:
+        calc(var(--modal-pad-top) + env(safe-area-inset-top, 0px))
+        var(--modal-pad-x)
+        calc(var(--modal-pad-bottom) + env(safe-area-inset-bottom, 0px));
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -99,11 +129,21 @@
     transform: translateY(0);
 }
 
+/* ============================================================
+   CAMBIO (móvil más compacto): los bloques debajo de la imagen
+   (acciones, especie, genética, panel de datos, precio, botón de
+   consulta, "Otros ejemplares") bajaron de tamaño, separaciones y
+   paddings. Se tocó SOLO el CSS base (móvil). La imagen y las
+   miniaturas no cambian y el escritorio queda igual: el bloque
+   @media (min-width: 768px) sobrescribe todas estas propiedades
+   (y restaura .detail-item { gap: 4px }).
+   ============================================================ */
+
 /* Layout Principal */
 .modal-main-layout {
     display: grid;
     grid-template-columns: 1fr;
-    gap: 10px;
+    gap: 8px;
     align-items: start;
 }
 
@@ -114,21 +154,30 @@
     gap: 8px;
 }
 
+/* CAMBIO: en móvil la imagen aprovecha la pantalla completa (~45% del
+   alto). Un toque abre el lightbox táctil (ver modal.js). */
 .modal-image-main-wrapper {
     width: 100%;
     aspect-ratio: auto;
-    height: 200px;
-    max-height: 200px;
+    height: clamp(240px, 45vh, 460px);
+    height: clamp(240px, 45dvh, 460px);
+    max-height: none;
     overflow: hidden;
     border-radius: 12px;
-    background-color: #1a1c1c;
+    background-color: #000000;
     position: relative;
     cursor: zoom-in;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+.modal-image-main-wrapper.is-zoomed {
+    cursor: zoom-out;
 }
 
 .modal-main-img {
     width: 100%;
-    height: 200px;
+    height: 100%;
     object-fit: cover;
     display: block;
     transition: transform 0.15s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.2s ease;
@@ -169,7 +218,7 @@
 .modal-col-right {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 8px;
 }
 
 /* Barra de Navegación */
@@ -178,7 +227,7 @@
     justify-content: space-between;
     align-items: center;
     background-color: rgba(0, 0, 0, 0.25);
-    padding: 4px 8px;
+    padding: 3px 8px;
     border-radius: 8px;
     margin-bottom: 4px;
 }
@@ -187,15 +236,15 @@
     background: none;
     border: none;
     color: var(--moonstone-color); /* Moonstone */
-    font-weight: 700;
-    font-size: 0.8rem;
+    font-weight: 800;
+    font-size: 0.75rem;
     cursor: pointer;
     transition: color 0.2s ease;
-    padding: 2px 6px;
+    padding: 2px 4px;
 }
 
 .modal-counter {
-    font-size: 0.75rem;
+    font-size: 0.7rem;
     color: #a0a0a0;
     font-weight: 600;
 }
@@ -206,7 +255,7 @@
     flex-direction: row;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px;
 }
 
 .modal-header-titles {
@@ -227,8 +276,8 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
     padding: 0;
     border-radius: 50%;
     border: 1px solid rgba(255, 255, 255, 0.15);
@@ -239,8 +288,8 @@
 }
 
 .btn-icon-round svg {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
 }
 
 .btn-icon-round:active {
@@ -270,7 +319,7 @@
 }
 
 .modal-title-species {
-    font-size: 0.8rem;
+    font-size: 0.72rem;
     font-weight: 800;
     font-style: italic;
     margin: 0;
@@ -283,7 +332,7 @@
     color: var(--primary-color); /* Hereda el color del texto del contenedor padre, o puedes poner un color específico como #fff o #000 */
     padding: 0; /* Opcional: quita el espacio interno para que no parezca un botón */
     border-radius: 0; /* Opcional: quita las esquinas redondeadas */
-    font-size: 1.25rem;
+    font-size: 1.3rem;
     font-weight: 800;
     text-transform: uppercase;
 }
@@ -293,27 +342,27 @@
     background-color: rgba(0, 0, 0, 0.2);
     border: 1px solid rgba(255, 255, 255, 0.05);
     border-radius: 12px;
-    padding: 8px;
+    padding: 6px;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: 6px;
 }
 
 .detail-item {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: 3px;
 }
 
 .detail-item label {
-    font-size: 0.7rem;
+    font-size: 0.65rem;
     font-weight: 800;
     color: var(--moonstone-color); /* Moonstone */
     letter-spacing: 0.8px;
 }
 
 .detail-item span {
-    font-size: 0.85rem;
+    font-size: 1rem;
     font-weight: 600;
     color: #ffffff;
 }
@@ -326,27 +375,27 @@
 
 .detail-status-text {
     display: inline-block;
-    padding: 2px 6px;
+    padding: 1px 5px;
     border-radius: 4px;
     width: fit-content;
-    font-size: 0.75rem !important;
+    font-size: 0.68rem !important;
 }
 
 /* Precio */
 .modal-price-box {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: 4px;
 }
 
 .modal-price-label {
-    font-size: 0.8rem;
+    font-size: 0.72rem;
     color: #a0a0a0;
     font-weight: 700;
 }
 
 .modal-price {
-    font-size: 1.2rem;
+    font-size: 1.25rem;
     font-weight: 900;
     color: var(--primary-color); /* Orange */
 }
@@ -356,19 +405,19 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
-    padding: 10px 14px;
+    gap: 6px;
+    padding: 8px 12px;
     border-radius: 10px;
     font-weight: 800;
-    font-size: 0.9rem;
+    font-size: 0.82rem;
     text-decoration: none;
     transition: all 0.25s ease;
     box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
 }
 
 .btn-whatsapp svg {
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
 }
 
 .btn-whatsapp.btn-available {
@@ -383,16 +432,16 @@
 
 /* Sección Otros Ejemplares — carrusel horizontal en móvil */
 .modal-others-section {
-    margin-top: 14px;
+    margin-top: 10px;
     border-top: 1px solid rgba(255, 255, 255, 0.08);
-    padding-top: 10px;
+    padding-top: 8px;
 }
 
 .modal-others-title {
-    font-size: 0.85rem;
+    font-size: 0.78rem;
     font-weight: 700;
     color: var(--moonstone-color); /* Moonstone */
-    margin: 0 0 8px 0;
+    margin: 0 0 6px 0;
 }
 
 .modal-others-grid {
@@ -477,13 +526,6 @@
     font-weight: 800;
 }
 
-/* CAMBIO (etiqueta de estatus en cada tarjeta): ahora que "otros
-   ejemplares" mezcla Disponibles y Apartados, hace falta distinguirlos
-   a simple vista para que nadie confunda uno Apartado con uno que
-   todavía se puede comprar. El color de fondo lo pone gratis la regla
-   ".status-disponible / .status-apartado / ..." que ya existe más
-   arriba en este archivo (selector compartido con .detail-status-text)
-   -- aquí solo se agrega el tamaño/forma de la versión mini. */
 .other-card-status {
     display: inline-block;
     width: fit-content;
@@ -496,19 +538,133 @@
 }
 
 /* ============================================================
+   LIGHTBOX TÁCTIL (zoom a pantalla completa)
+   touch-action: none deja que modal.js maneje pellizco y paneo sin que
+   el navegador haga scroll ni zoom de página por su cuenta.
+   ============================================================ */
+.modal-lightbox {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    background-color: rgba(0, 0, 0, 0.96);
+    z-index: 10100;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.2s ease, visibility 0.2s ease;
+    overscroll-behavior: contain;
+    touch-action: none;
+}
+
+.modal-lightbox.is-open {
+    opacity: 1;
+    visibility: visible;
+}
+
+.lightbox-stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    touch-action: none;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+}
+
+.lightbox-img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    display: block;
+    transform-origin: 50% 50%;
+    will-change: transform;
+    pointer-events: none;
+    -webkit-user-drag: none;
+    user-select: none;
+}
+
+.lightbox-close {
+    position: absolute;
+    top: calc(10px + env(safe-area-inset-top, 0px));
+    right: 10px;
+    z-index: 2;
+    width: 40px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background-color: rgba(40, 43, 43, 0.95);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 8px;
+    color: #ffffff;
+    font-size: 1.4rem;
+    line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6);
+}
+
+.lightbox-hint {
+    position: absolute;
+    left: 50%;
+    bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+    transform: translateX(-50%);
+    z-index: 2;
+    max-width: 90%;
+    margin: 0;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background-color: rgba(40, 43, 43, 0.85);
+    color: #d0d0d0;
+    font-size: 0.75rem;
+    text-align: center;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.4s ease;
+}
+
+.modal-lightbox.show-hint .lightbox-hint {
+    opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .modal-lightbox {
+        transition: none;
+    }
+}
+
+/* ============================================================
    TABLET Y ESCRITORIO (>= 768px)
    ============================================================ */
 @media (min-width: 768px) {
-    .modal-overlay {
-        padding: 24px;
+
+    html.modal-open,
+    body.modal-open {
+        overflow: hidden !important;
+        scrollbar-gutter: auto;
+    }
+
+    .modal-body {
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+    }
+
+    .modal-body::-webkit-scrollbar {
+        display: none;
+    }
+
+    .modal-body {
+        --modal-pad-top: 56px;
+        --modal-pad-bottom: 28px;
+        --modal-pad-x: 24px;
     }
 
     .modal-close {
-        top: 5px;
-        right: 5px;
-        width: 34px;
-        height: 34px;
-        font-size: 26px;
+        top: 50px;
+        right: 40px;
+        width: 40px;
+        height: 40px;
+        font-size: 28px;
     }
 
     .modal-close:hover {
@@ -518,31 +674,36 @@
         border-color: var(--primary-color);
     }
 
-    .modal-container {
-        width: 90%;
-        max-width: 1200px;
-        max-height: 90vh;
-        border-radius: 16px;
-        padding: 36px;
-    }
-
     .modal-main-layout {
-        grid-template-columns: 1.6fr 1fr;
-        gap: 36px;
+        grid-template-columns: 1.2fr 1fr;
+        gap: 24px;
+        align-items: center;
+        min-height: calc(100vh - var(--modal-pad-top) - var(--modal-pad-bottom));
+        min-height: calc(100dvh - var(--modal-pad-top) - var(--modal-pad-bottom));
     }
 
     .modal-col-left {
         gap: 16px;
+        position: sticky;
+        top: var(--modal-pad-top);
+        align-self: start;
+        height: max(280px, calc(100vh - var(--modal-pad-top) - var(--modal-pad-bottom)));
+        height: max(280px, calc(100dvh - var(--modal-pad-top) - var(--modal-pad-bottom)));
     }
 
+    /* La imagen ocupa todo el alto libre de su columna; "contain" para no
+       recortar al ejemplar en pantallas altas. */
     .modal-image-main-wrapper {
-        aspect-ratio: 4 / 3;
+        flex: 1 1 auto;
+        min-height: 0;
+        aspect-ratio: auto;
         height: auto;
         max-height: none;
     }
 
     .modal-main-img {
         height: 100%;
+        object-fit: contain;
     }
 
     .modal-thumbnails {
@@ -561,6 +722,8 @@
 
     .modal-col-right {
         gap: 20px;
+        align-self: center;
+        margin: 0;
     }
 
     .modal-nav-bar {
@@ -608,12 +771,16 @@
         gap: 18px;
     }
 
+    .detail-item {
+        gap: 4px;
+    }
+
     .detail-item label {
         font-size: 0.75rem;
     }
 
     .detail-item span {
-        font-size: 1.1rem;
+        font-size: 1.3rem;
     }
 
     .detail-status-text {
@@ -703,5 +870,20 @@
     .other-card-status {
         font-size: 0.68rem;
         padding: 2px 7px;
+    }
+}
+
+/* ============================================================
+   ESCRITORIO AMPLIO (>= 1024px): solo más aire y columna de imagen mayor
+   ============================================================ */
+@media (min-width: 1024px) {
+    .modal-body {
+        --modal-pad-bottom: 36px;
+        --modal-pad-x: 40px;
+    }
+
+    .modal-main-layout {
+        grid-template-columns: 1.6fr 1fr;
+        gap: 36px;
     }
 }

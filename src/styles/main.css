@@ -52,11 +52,7 @@
        mismo criterio ahí para las gráficas. */
     --status-disponible: #2E7D32;
     --status-vendido: #D32F2F;
-    
-    /* Fallback -- el valor real lo pone site-config.js (fonts.heading/body).
-       Genérico a propósito (no es la fuente de ningún cliente en
-       particular): solo se ve un instante mientras carga la fuente real
-       desde Google Fonts. */
+
     --font-primary: Georgia, 'Times New Roman', serif;
     --font-secondary: -apple-system, BlinkMacSystemFont, 'Segoe UI', Arial, sans-serif;
     
@@ -66,11 +62,6 @@
     --shadow-sticky: 0 8px 20px rgba(0, 0, 0, 0.6);
 }
 
-/* Refuerzo para los navegadores de escritorio que sí pintan el
-   <option> con el CSS de la página (Firefox, y Chrome/Edge en
-   ciertas versiones) -- en el resto (la mayoría de los navegadores
-   móviles), el menú nativo ya se resuelve solo gracias al
-   "color-scheme: dark" del :root de arriba. */
 select option {
     background-color: #181A1A;
     color: #F4F5F5;
@@ -78,14 +69,7 @@ select option {
 
 body {
     background-color: var(--bg-color);
-    /* Textura sutil: antes era un gris plano. Un gradiente radial muy
-       tenue -- 6% del color de marca, apagándose a los 2/3 de la
-       pantalla -- le da profundidad sin volverse un fondo "diseñado"
-       que compita con las fotos de los ejemplares. Usa color-mix()
-       (mismo truco que ya usa hero.css) para que se adapte solo a la
-       paleta de cada cliente, sin tocar este archivo.
-       background-attachment: fixed evita que el gradiente se
-       "repita" visualmente al hacer scroll en páginas largas. */
+
     background-image: radial-gradient(
         circle at 50% 0%,
         color-mix(in srgb, var(--primary-color) 6%, var(--bg-color)) 0%,
