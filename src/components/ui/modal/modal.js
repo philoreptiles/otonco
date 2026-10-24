@@ -33,6 +33,18 @@ const GENETICA_MIN_FONT_PX = 13;
 let allNavigableEjemplares = [];
 let allNavigableLoaded = false;
 
+// CAMBIO (símbolo de género): devuelve el símbolo y su clase de color según
+// el sexo: "Macho" -> ♂ (.gender-male, azul), "Hembra" -> ♀ (.gender-female,
+// rosa); cualquier otro valor -> null (sin símbolo). Ignora mayúsculas y
+// espacios. U+FE0E fuerza la versión de texto del símbolo; sin él, iOS/Android
+// pueden dibujarlo como emoji de color y el azul/rosa no se aplicaría.
+function infoGenero(valor) {
+    const v = String(valor || '').trim().toLowerCase();
+    if (v === 'macho') return { simbolo: '\u2642\uFE0E', clase: 'gender-male' };
+    if (v === 'hembra') return { simbolo: '\u2640\uFE0E', clase: 'gender-female' };
+    return null;
+}
+
 /**
  * Genera la URL de WhatsApp y el texto del botón según el estatus del ejemplar
  */
@@ -379,6 +391,16 @@ function renderModalContent(ejemplar = {}) {
     const especie = escapeHTML(ejemplar.especie || 'Reptil');
     const genetica = escapeHTML(ejemplar.genetica || 'Nominal');
     const sexo = escapeHTML(ejemplar.sexo || 'Sin sexar');
+    // CAMBIO (símbolo de género): ♂ / ♀ DESPUÉS del texto del sexo, en azul /
+    // rosa (ver .gender-male / .gender-female en modal.css); sin símbolo para
+    // 'Sin sexar' u otros valores. Va en un <span> aparte (aria-hidden) para
+    // no alterar lo que lee un lector de pantalla.
+    const genero = infoGenero(ejemplar.sexo);
+    const sexoHtml = genero
+        ? `${sexo}<span class="gender-symbol ${genero.clase}" aria-hidden="true">${genero.simbolo}</span>`
+        : sexo;
+    // Restaurado: estas dos líneas se habían borrado por error al mover el
+    // símbolo de género y provocaban "estatusNormalizado is not defined".
     const estatus = escapeHTML((ejemplar.estatus || 'Disponible').trim());
     const estatusNormalizado = (ejemplar.estatus || 'Disponible').trim().toLowerCase();
     const idEjemplar = escapeHTML(ejemplar.id ? `${ejemplar.id}` : 'N/A');
@@ -477,7 +499,7 @@ function renderModalContent(ejemplar = {}) {
                 <div class="modal-details-grid">
                     <div class="detail-item">
                         <label>SEXO</label>
-                        <span>${sexo}</span>
+                        <span>${sexoHtml}</span>
                     </div>
                     <div class="detail-item">
                         <label>AÑO NACIMIENTO</label>

@@ -887,3 +887,28 @@
         gap: 36px;
     }
 }
+
+/* CAMBIO (símbolo de género): ♂ / ♀ DESPUÉS de "Macho" / "Hembra", con
+   color propio (azul / rosa). El prefijo ".detail-item" sube la
+   especificidad para ganarle a ".detail-item span" (que fija color y
+   font-size) en todos los breakpoints. */
+.gender-symbol,
+.detail-item .gender-symbol {
+    font-family: inherit;
+    font-weight: bold;
+    font-size: 0.9em;
+    line-height: 1;
+    margin-left: 0.25rem;
+    display: inline-block;
+    vertical-align: middle;
+}
+
+.gender-male,
+.detail-item .gender-male {
+    color: #3b82f6; /* azul brillante sobre fondo oscuro */
+}
+
+.gender-female,
+.detail-item .gender-female {
+    color: #ec4899; /* rosa brillante sobre fondo oscuro */
+}

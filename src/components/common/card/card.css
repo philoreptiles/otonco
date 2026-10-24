@@ -163,6 +163,37 @@
     margin-top: 0.1rem;
 }
 
+/* CAMBIO (símbolo de género): ♂ / ♀ DESPUÉS de "Macho" / "Hembra", con
+   color propio (azul / rosa) que gana al gris de .card-details. */
+.gender-symbol,
+.card-details .gender-symbol {
+    font-family: inherit;
+    font-weight: 900;           /* sube al máximo (700, 800, 900) */
+    font-size: 1.1em;           /* un poco más grande ayuda a engrosar */
+    line-height: 1;
+    margin-left: 0.25rem;
+    display: inline-block;
+    vertical-align: middle;
+    
+    /* TRUCOS CLAVE para engrosar trazos Unicode */
+    -webkit-text-stroke: 0.5px currentColor; /* contorno que engorda el trazo */
+    text-shadow: 
+        0.5px 0 0 currentColor,
+       -0.5px 0 0 currentColor,
+        0 0.5px 0 currentColor,
+        0 -0.5px 0 currentColor;             /* "sombra" que rellena el grosor */
+}
+
+.gender-male,
+.card-details .gender-male {
+    color: #3b82f6;
+}
+
+.gender-female,
+.card-details .gender-female {
+    color: #ec4899;
+}
+
 .card-price {
     font-size: 0.85rem;
     font-weight: 800;

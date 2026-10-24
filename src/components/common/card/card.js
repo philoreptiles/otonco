@@ -23,6 +23,18 @@ const ICON_BY_STATUS = {
     holdback: 'lock',
 };
 
+// CAMBIO (símbolo de género): devuelve el símbolo y su clase de color según
+// el sexo: "Macho" -> ♂ (.gender-male, azul), "Hembra" -> ♀ (.gender-female,
+// rosa); cualquier otro valor -> null (sin símbolo). Ignora mayúsculas y
+// espacios. U+FE0E fuerza la versión de texto del símbolo; sin él, iOS/Android
+// pueden dibujarlo como emoji de color y el azul/rosa no se aplicaría.
+function infoGenero(valor) {
+    const v = String(valor || '').trim().toLowerCase();
+    if (v === 'macho') return { simbolo: '\u2642\uFE0E', clase: 'gender-male' };
+    if (v === 'hembra') return { simbolo: '\u2640\uFE0E', clase: 'gender-female' };
+    return null;
+}
+
 export function createCardElement(ejemplar) {
     const card = document.createElement('article');
     card.className = 'card';
@@ -41,6 +53,12 @@ export function createCardElement(ejemplar) {
     const especie = escapeHTML(ejemplar.especie || 'Reptil');
     const genetica = escapeHTML(ejemplar.genetica || 'Nominal');
     const sexo = escapeHTML(ejemplar.sexo || 'Sin sexar');
+    // El símbolo va DESPUÉS de la palabra ("Macho ♂ • 2026"), en un <span>
+    // aparte y aria-hidden para no alterar lo que lee un lector de pantalla.
+    const genero = infoGenero(ejemplar.sexo);
+    const sexoHtml = genero
+        ? `${sexo}<span class="gender-symbol ${genero.clase}" aria-hidden="true">${genero.simbolo}</span>`
+        : sexo;
     const imagenUrl = safeImageUrl(ejemplar.imagen_url);
 
     const iconoEstatus = iconMarkup(ICON_BY_STATUS[estatus.toLowerCase()] || 'checkCircle', 'status-icon');
@@ -53,7 +71,7 @@ export function createCardElement(ejemplar) {
         <div class="card-content">
             <span class="card-species">${especie}</span>
             <h3 class="card-genetics">${genetica}</h3>
-            <p class="card-details">${sexo} • ${escapeHTML(anio)}</p>
+            <p class="card-details">${sexoHtml} • ${escapeHTML(anio)}</p>
             <p class="card-price">${precioFormat}</p>
         </div>
     `;
