@@ -17,8 +17,7 @@ export async function renderFooter(containerId) {
         <footer class="site-footer">
             <div class="footer-container">
                 <nav class="footer-nav">
-                    <a href="/index.html" class="footer-link">Ejemplares</a>
-                    <a href="/nosotros.html" class="footer-link">Nosotros</a>
+                    <a href="https://otoncoboas.com/" class="footer-link">Ir a la página</a>
                 </nav>
                 <div class="footer-social-group">
                     <a href="https://www.instagram.com/otoncoboas/" class="footer-social" aria-label="Instagram de Otonco" target="_blank" rel="noopener noreferrer">
